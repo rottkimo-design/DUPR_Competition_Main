@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>勝率分析（批次轉換＋分析｜主題切換）</title>
+  <style>
+    /* =========================
+       THEME SYSTEM (CSS Vars)
+       body.theme-vivid  → 亮彩主題（預設）
+       body.theme-dark   → 深色主題
+       ========================= */
+    :root{--radius:16px}
+    body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,"Noto Sans TC","Apple Color Emoji","Segoe UI Emoji"}
+
+    /* 亮彩主題（預設） */
+    body.theme-vivid{--bg:#0a0f2a;--card:#101735;--muted:#b7c3ff;--text:#eef2ff;--primary:#6d5efc;--primary-2:#7c3aed;--accent:#22d3ee;--success:#22c55e;--warning:#f59e0b;--danger:#ef4444;--line:#202a5e;--input:#0f1944;--input-border:#27347a;--table-head1:#2a3270;--table-head2:#212a60;--hover:rgba(109,94,252,.12);--chip-bg:rgba(255,255,255,.08);--chip-bd:rgba(255,255,255,.14);--shadow:0 10px 24px rgba(0,0,0,.25)}
+
+    /* 深色主題（原本冷靜版） */
+    body.theme-dark{--bg:#0b0f14;--card:#121821;--muted:#8aa0b2;--text:#e6edf3;--primary:#1e293b;--primary-2:#0f172a;--accent:#22d3ee;--success:#32d583;--warning:#f5c453;--danger:#ff6b6b;--line:#1f2a37;--input:#0e1520;--input-border:#233044;--table-head1:#18202c;--table-head2:#141b26;--hover:rgba(34,52,71,.25);--chip-bg:#0d141c;--chip-bd:#2a3a4e;--shadow:0 10px 20px rgba(0,0,0,.22)}
+
+    /* 通用外觀（使用變數） */
+    body{background:var(--bg);color:var(--text)}
+    header{position:sticky;top:0;z-index:10;border-bottom:1px solid var(--chip-bd);box-shadow:0 6px 20px rgba(0,0,0,.35)}
+    body.theme-vivid header{background:linear-gradient(90deg,var(--primary),#4f46e5,var(--accent));backdrop-filter:saturate(1.3) blur(6px)}
+    body.theme-dark header{background:linear-gradient(90deg,#0f172a,#111827,#0f172a)}
+    header .wrap{display:flex;gap:12px;align-items:center;padding:10px 16px}
+    .logo{font-weight:800;letter-spacing:.2px}
+    .badge,.chip{padding:2px 10px;border:1px solid var(--chip-bd);border-radius:999px;background:var(--chip-bg);font-size:12px;color:var(--muted)}
+    .chip{color:#e0e7ff}
+    main{max-width:1200px;margin:18px auto;padding:0 16px 80px}
+
+    .grid{display:grid;grid-template-columns:1.05fr .95fr;gap:16px}
+    @media (max-width:980px){.grid{grid-template-columns:1fr}}
+
+    .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px;margin-bottom:16px;box-shadow:var(--shadow)}
+    h2{margin:8px 0 10px;font-size:18px}
+
+    textarea,input,select,button{font:inherit;color:inherit}
+    textarea{width:100%;min-height:160px;resize:vertical;background:var(--input);border:1px solid var(--input-border);border-radius:12px;padding:10px}
+    input[type="date"],input[type="number"],select{background:var(--input);border:1px solid var(--input-border);border-radius:10px;padding:8px 10px}
+
+    .controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+    .pill{padding:8px 12px;border:1px solid var(--chip-bd);border-radius:12px;background:var(--chip-bg)}
+    .btn{padding:10px 14px;border-radius:12px;border:1px solid var(--chip-bd);background:#0f1822;color:var(--text);cursor:pointer}
+    .btn.primary{background:linear-gradient(180deg,var(--primary),var(--primary-2));border-color:rgba(255,255,255,.18)}
+    .btn.primary:hover{transform:translateY(-1px)}
+    .btn.success{background:linear-gradient(180deg,#16a34a,#15803d);border-color:#166534}
+    .btn.ghost{background:transparent}
+
+    .themeToggle{margin-left:auto;display:flex;align-items:center;gap:8px}
+
+    table{width:100%;border-collapse:collapse;background:rgba(255,255,255,.02);border-radius:12px;overflow:hidden}
+    th,td{padding:10px 12px;border-bottom:1px solid rgba(255,255,255,.07);text-align:right;font-variant-numeric:tabular-nums}
+    th:first-child,td:first-child{text-align:left}
+    thead th{background:linear-gradient(180deg,var(--table-head1),var(--table-head2));color:#e5e7ff;position:sticky;top:0}
+    tbody tr:hover{background:var(--hover)}
+
+    .kpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+    .kpi .item{background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.02));border:1px solid var(--chip-bd);border-radius:14px;padding:14px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.04)}
+
+    .muted{color:var(--muted)}
+    .ok{color:var(--success)} .bad{color:var(--danger)} .warn{color:var(--warning)}
+    .small{font-size:12px}
+    .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace}
+    .tableWrap{overflow:auto;max-height:260px}
+    .sticky-actions{position:sticky;bottom:0;display:flex;justify-content:flex-end;gap:8px;padding:12px 0}
+  </style>
+</head>
+<body class="theme-vivid">
+<header>
+  <div class="wrap">
+    <div class="logo">勝率分析（轉換＋分析）</div>
+    <span class="badge">批次轉換器 v2</span>
+    <span class="badge">Wilson 95% CI</span>
+    <span class="badge">Elo</span>
+    <div class="themeToggle">
+      <button id="toggleTheme" class="btn">主題：<span id="themeLabel">亮彩</span></button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- ⓪ 批次轉換器（原始 → 分析格式） -->
+  <section class="card">
+    <h2>⓪ 批次轉換器（原始 → 分析格式）</h2>
+    <div class="small muted">將原始行（含空欄、姓名+DUPR、比分）貼在此處，按「轉換並送往下方①」→ 會自動轉成 <span class="mono">date,type,teamA,teamB,scoreA,scoreB,event</span> 並直接解析。</div>
+    <textarea id="rawSrc" placeholder='範例：
+"","","","D","New Taipei…","2025-08-13 19:21","SHERRY","GW0Y7G","","Jeff麒","ZDQQDM","","Simon","P5ZWRG","","CL YUAN","NXR2VN","","","11","7"'></textarea>
+    <div class="controls">
+      <input type="file" id="fileSrc" class="pill" accept=".csv,.txt" />
+      <button class="btn" id="demoSrc">載入示例</button>
+      <button class="btn primary" id="convertFromSrc">轉換並送往下方①</button>
+      <button class="btn" id="downloadConverted">下載轉換後 CSV</button>
+    </div>
+    <div class="tableWrap"><table id="tblConv"><thead></thead><tbody></tbody></table></div>
+    <div id="convMeta" class="small muted">尚未轉換</div>
+    <div id="convErr" class="small bad"></div>
+  </section>
+
+  <div class="grid">
+    <section class="card">
+      <h2>① 匯入資料</h2>
+      <div class="small muted">欄位：<span class="mono">date, type(S/D), teamA, teamB, scoreA, scoreB, event</span></div>
+      <textarea id="raw" placeholder="貼上資料，每行一場"></textarea>
+      <div class="controls">
+        <input type="file" id="file" class="pill" accept=".csv,.txt" />
+        <select id="sep" class="pill"><option value=",">逗號 ,</option><option value="\t">TAB</option><option value=";">分號 ;</option><option value="|">直線 |</option></select>
+        <button class="btn" id="demo">載入示例</button>
+        <button class="btn success" id="parse">解析</button>
+        <button class="btn" id="clear">清空</button>
+      </div>
+      <div class="hr"></div>
+      <div class="controls">
+        <label class="pill">起始 <input type="date" id="from" class="pill" style="margin-left:8px"></label>
+        <label class="pill">結束 <input type="date" id="to" class="pill" style="margin-left:8px"></label>
+        <label class="pill">類型
+          <select id="kind" class="pill" style="margin-left:8px"><option value="all">全部</option><option value="S">單打</option><option value="D">雙打</option></select>
+        </label>
+        <input id="search" class="pill" placeholder="搜尋玩家/隊伍/賽事…" />
+        <button class="btn" id="applyFilters">套用篩選</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>② KPI 概覽</h2>
+      <div class="kpi" id="kpis">
+        <div class="item"><div class="muted small">比賽數</div><div id="kpiMatches" class="mono" style="font-size:22px">—</div></div>
+        <div class="item"><div class="muted small">勝率</div><div id="kpiWR" class="mono" style="font-size:22px">—</div></div>
+        <div class="item"><div class="muted small">場均得分</div><div id="kpiPF" class="mono" style="font-size:22px">—</div></div>
+        <div class="item"><div class="muted small">Elo 最高/最低</div><div id="kpiElo" class="mono" style="font-size:22px">—</div></div>
+      </div>
+      <div class="small muted" style="margin-top:8px">Wilson 95% CI；Elo 初始 1500、K=24（可在進階設定修改）。</div>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>③ 個人勝率</h2>
+    <div class="controls">
+      <button class="btn" id="sortWR">按勝率排序</button>
+      <button class="btn" id="sortElo">按 Elo 排序</button>
+      <button class="btn" id="exportPlayers">匯出 CSV</button>
+    </div>
+    <div style="overflow:auto"><table id="tblPlayers"><thead></thead><tbody></tbody></table></div>
+  </section>
+
+  <section class="card">
+    <h2>④ 雙打隊伍勝率</h2>
+    <div class="controls">
+      <button class="btn" id="sortTeamWR">按勝率排序</button>
+      <button class="btn" id="sortTeamGames">按場次排序</button>
+      <button class="btn" id="exportTeams">匯出 CSV</button>
+    </div>
+    <div style="overflow:auto"><table id="tblTeams"><thead></thead><tbody></tbody></table></div>
+  </section>
+
+  <section class="card">
+    <h2>⑤ 對戰矩陣（Head‑to‑Head）</h2>
+    <div class="small muted">單打互相對戰格。綠：列玩家優勢；紅：劣勢。</div>
+    <div style="overflow:auto;max-height:420px"><table id="tblMatrix"><thead></thead><tbody></tbody></table></div>
+  </section>
+
+  <section class="card">
+    <h2>進階設定</h2>
+    <div class="controls">
+      <label class="pill">Elo 初始 <input id="eloStart" type="number" value="1500" class="pill" style="margin-left:8px;width:100px"></label>
+      <label class="pill">K 值 <input id="eloK" type="number" value="24" class="pill" style="margin-left:8px;width:80px"></label>
+      <label class="pill">Wilson Z 值 <input id="wilsonZ" type="number" step="0.01" value="1.96" class="pill" style="margin-left:8px;width:100px"></label>
+      <div class="themeToggle" style="margin-left:auto"><button id="toggleThemeBottom" class="btn">主題：<span id="themeLabelBottom">亮彩</span></button></div>
+    </div>
+    <div class="sticky-actions"><button class="btn primary" id="recalc">重新計算</button></div>
+  </section>
+</main>
+
+<script>
+// =========================
+// Tiny helpers
+// =========================
+const $ = s=>document.querySelector(s); const $$=s=>Array.from(document.querySelectorAll(s));
+const fmtPct = n => (isNaN(n)?"—":(n*100).toFixed(1)+"%");
+const CSV = rows => rows.map(r=>r.map(x=> String(x).includes(',')?`"${String(x).replaceAll('"','""')}"`:x).join(',')).join('\n');
+
+// =========================
+// Theme toggle + persistence
+// =========================
+function setTheme(mode){ // mode: 'vivid' | 'dark'
+  document.body.classList.toggle('theme-vivid', mode==='vivid');
+  document.body.classList.toggle('theme-dark', mode==='dark');
+  $('#themeLabel').textContent = mode==='vivid' ? '亮彩' : '深色';
+  $('#themeLabelBottom').textContent = $('#themeLabel').textContent;
+  localStorage.setItem('winrate_theme', mode);
+}
+function initTheme(){ const saved = localStorage.getItem('winrate_theme'); setTheme(saved||'vivid'); }
+$('#toggleTheme').addEventListener('click', ()=> setTheme(document.body.classList.contains('theme-vivid')?'dark':'vivid'));
+$('#toggleThemeBottom').addEventListener('click', ()=> setTheme(document.body.classList.contains('theme-vivid')?'dark':'vivid'));
+initTheme();
+
+// =========================
+// Converter v2 (robust)
+// =========================
+function parseCsvLine(line){const out=[];let i=0,n=line.length,cur='',q=false;while(i<n){const ch=line[i];if(q){if(ch==='"'){if(i+1<n&&line[i+1]==='"'){cur+='"';i+=2;continue;}q=false;i++;continue;}cur+=ch;i++;continue;}if(ch==='"'){q=true;i++;continue;}if(ch===','){out.push(cur);cur='';i++;continue;}cur+=ch;i++;}out.push(cur);return out;}
+function tokenize(row){return row.includes(',')?parseCsvLine(row):row.split(',');}
+function normDateToken(tok){tok=(tok||'').trim(); if(!tok) return null; const m = tok.match(/^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})(?:[ T]\d{1,2}:\d{2}(?::\d{2})?(?:\.\d+)?Z?)?$/) || tok.match(/^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}.*$/); if(!m) return null; const y=m[1],mo=('0'+m[2]).slice(-2),d=('0'+m[3]).slice(-2); return `${y}-${mo}-${d}`;}
+function findDate(cells){for(let i=0;i<cells.length;i++){const nd=normDateToken(cells[i]); if(nd) return {date:nd, idx:i};} return {date:null, idx:-1};}
+function findType(cells){for(let i=0;i<cells.length;i++){const v=(cells[i]||'').trim().toLowerCase(); if(v==='s'||v==='single'||v==='singles') return {type:'S', idx:i}; if(v==='d'||v==='double'||v==='doubles') return {type:'D', idx:i};} return {type:null, idx:-1};}
+function isNum(s){return /^\d+$/.test((s||'').trim());}
+function scoreFromCells(cells){ let A=null,B=null; for(let i=cells.length-1;i>=0;i--){const v=(cells[i]||'').trim(); if(isNum(v)){ if(B===null){B=+v; continue;} if(A===null){A=+v; break;} }} if(A!==null&&B!==null) return {A,B}; for(let i=cells.length-1;i>=0;i--){const v=(cells[i]||'').trim(); const m=v.match(/^(\d{1,2})\s*[-–:]\s*(\d{1,2})$/); if(m) return {A:+m[1], B:+m[2]};} return {A:null,B:null}; }
+function isPlausibleName(s){ if(!s) return false; const v=s.trim(); if(!v) return false; if(isNum(v)) return false; if(normDateToken(v)) return false; if(/^[\-_/]+$/.test(v)) return false; return true; }
+function extractRecordV2(cells){ const {type:detType}=findType(cells); let type=detType; const {date, idx:dateIdx}=findDate(cells); if(!date) return {ok:false, reason:'缺少日期'}; let event=''; if(dateIdx>0){ for(let i=0;i<dateIdx;i++){const v=(cells[i]||'').trim(); if(v && !['s','d','single','double','singles','doubles'].includes(v.toLowerCase()) && !isNum(v)) {event=v; break;}} }
+  const names=[]; let i = dateIdx+1; while(i<cells.length && names.length<4){ const v=(cells[i]||'').trim(); if(isPlausibleName(v)) { names.push(v); const nxt=(cells[i+1]||'').trim(); if(/^[A-Za-z0-9]{6}$/.test(nxt)) { i+=2; const nxt2=(cells[i]||'').trim(); if(nxt2==='') i++; continue; } i++; continue; } i++; }
+  if(!type){ type = names.length>=4 ? 'D' : 'S'; }
+  const {A:scoreA,B:scoreB} = scoreFromCells(cells); if(scoreA===null || scoreB===null) return {ok:false, reason:'缺少比分'}; if(type==='D' && names.length<4) return {ok:false, reason:'雙打需 4 位選手'}; if(type==='S' && names.length<2) return {ok:false, reason:'單打需 2 位選手'}; const teamA = type==='D' ? `${names[0]}&${names[1]}` : names[0]; const teamB = type==='D' ? `${names[2]}&${names[3]}` : names[1]; return {ok:true, date, type, teamA, teamB, scoreA, scoreB, event}; }
+function convertTextV2(text){ const lines=text.split(/\r?\n/).filter(s=>s.trim()); const results=[]; const errors=[]; lines.forEach((ln,idx)=>{ const cells=tokenize(ln); const rec=extractRecordV2(cells); if(rec.ok) results.push(rec); else errors.push({line:idx+1, reason:rec.reason}); }); return {results, errors}; }
+function toCSV(arr){ const rows=[["date","type","teamA","teamB","scoreA","scoreB","event"]]; arr.forEach(r=> rows.push([r.date,r.type,r.teamA,r.teamB,String(r.scoreA),String(r.scoreB),r.event||''])); return rows.map(r=> r.map(v=>{ const s=String(v??''); return (s.includes(',')||s.includes('"'))? '"'+s.replaceAll('"','""')+'"': s; }).join(',')).join('\n'); }
+function renderConv(arr, errs){ $('#tblConv thead').innerHTML = arr.length? '<tr><th>date</th><th>type</th><th>teamA</th><th>teamB</th><th>scoreA</th><th>scoreB</th><th>event</th></tr>' : ''; $('#tblConv tbody').innerHTML = arr.length? arr.map(r=> `<tr><td>${r.date}</td><td>${r.type}</td><td>${r.teamA}</td><td>${r.teamB}</td><td>${r.scoreA}</td><td>${r.scoreB}</td><td>${r.event||''}</td></tr>`).join('') : '<tr><td class="muted">尚無轉換結果</td></tr>'; const meta = document.getElementById('convMeta'); meta.innerHTML = `<span class="ok">成功：${arr.length} 筆</span>　${errs.length?`|　<span class="bad">錯誤：${errs.length} 筆</span>`:''}`; const errBox=document.getElementById('convErr'); errBox.textContent = errs.length? errs.slice(0,6).map(e=>`第 ${e.line} 行：${e.reason}`).join('；') + (errs.length>6?'…':'') : ''; }
+
+// =========================
+// Analyzer (winrate + Elo + Wilson CI)
+// =========================
+function parseRaw(raw, sep){ const lines = raw.split(/\r?\n/).map(s=>s.trim()).filter(Boolean); const rows=[]; for (const ln of lines){ const cells = ln.split(sep).map(s=>s.trim()); if (cells.length < 6) continue; let [date, type, teamA, teamB, scoreA, scoreB, event] = cells; const rec = {date: new Date(date), type: (type||'').toUpperCase().startsWith('D')? 'D':'S', event: event||'', teamA, teamB, scoreA: +scoreA, scoreB: +scoreB}; if (isNaN(rec.scoreA) || isNaN(rec.scoreB) || !(rec.date instanceof Date) || isNaN(rec.date)) continue; rows.push(rec);} return rows; }
+function wilson(p,n,z){ if(n===0) return {low:0,high:0}; const denom = 1 + (z*z)/n; const centre = (p + (z*z)/(2*n)) / denom; const margin = (z * Math.sqrt((p*(1-p)/n) + (z*z)/(4*n*n))) / denom; return {low:Math.max(0,centre-margin),high:Math.min(1,centre+margin)}; }
+function eloUpdate(rA,rB,sA,K){ const EA = 1/(1+Math.pow(10,(rB-rA)/400)); const newA = rA + K*(sA-EA); const newB = rB + K*((1-sA)-(1-EA)); return [newA,newB]; }
+let matches=[], filtered=[], players={}, teams={}, ratings={}, matrix={};
+function teamToPlayers(team){ return team.split('&').map(s=>s.trim()).filter(Boolean); }
+function applyFilters(){ const from = $('#from').value? new Date($('#from').value):null; const to = $('#to').value? new Date($('#to').value):null; const kind = $('#kind').value; const q = $('#search').value.toLowerCase(); filtered = matches.filter(m=>{ if (from && m.date < from) return false; if (to && m.date > new Date(+to + 24*3600*1000-1)) return false; if (kind !== 'all' && m.type !== kind) return false; if (q){ const hay = [m.event,m.teamA,m.teamB].join(' ').toLowerCase(); if (!hay.includes(q)) return false; } return true; }); }
+function calc(){ players={}; teams={}; ratings={}; matrix={}; const E0 = +($('#eloStart').value||1500); const K = +($('#eloK').value||24); const Z = +($('#wilsonZ').value||1.96); for (const m of filtered){ const a = teamToPlayers(m.teamA), b = teamToPlayers(m.teamB); const aWin=m.scoreA>m.scoreB, bWin=m.scoreB>m.scoreA, draw=m.scoreA===m.scoreB; for (const p of [...a,...b]){ if (!players[p]) players[p]={name:p,g:0,w:0,l:0,pf:0,pa:0,wr:0,ciLow:0,ciHigh:0,elo:E0}; if (!(p in ratings)) ratings[p]=E0; }
+  if (m.type==='D'){ const aKey=a.slice().sort().join(' & '), bKey=b.slice().sort().join(' & '); if(!teams[aKey]) teams[aKey]={team:aKey,g:0,w:0,l:0,pf:0,pa:0,wr:0}; if(!teams[bKey]) teams[bKey]={team:bKey,g:0,w:0,l:0,pf:0,pa:0,wr:0}; teams[aKey].g++; teams[bKey].g++; teams[aKey].pf+=m.scoreA; teams[aKey].pa+=m.scoreB; teams[bKey].pf+=m.scoreB; teams[bKey].pa+=m.scoreA; if(aWin){teams[aKey].w++; teams[bKey].l++;} else if(bWin){teams[bKey].w++; teams[aKey].l++;} }
+  const rA=a.reduce((s,p)=>s+(ratings[p]??E0),0)/a.length, rB=b.reduce((s,p)=>s+(ratings[p]??E0),0)/b.length; const sA=aWin?1:(draw?0.5:0); const [nA,nB]=eloUpdate(rA,rB,sA,K); const dA=nA-rA, dB=nB-rB; for(const p of a){ ratings[p]=(ratings[p]??E0)+dA; } for(const p of b){ ratings[p]=(ratings[p]??E0)+dB; }
+  for(const p of a){ players[p].g++; players[p].pf+=m.scoreA; players[p].pa+=m.scoreB; if(aWin) players[p].w++; else if(bWin) players[p].l++; players[p].elo=ratings[p]; }
+  for(const p of b){ players[p].g++; players[p].pf+=m.scoreB; players[p].pa+=m.scoreA; if(bWin) players[p].w++; else if(aWin) players[p].l++; players[p].elo=ratings[p]; }
+  if(m.type==='S' && a.length===1 && b.length===1){ const A=a[0], B=b[0]; const key=[A,B].slice().sort().join('|'); if(!matrix[key]) matrix[key]={A,B,aName:A<B?A:B,bName:A<B?B:A,aWins:0,bWins:0}; if(A<B){ if(aWin) matrix[key].aWins++; else if(bWin) matrix[key].bWins++; } else { if(aWin) matrix[key].bWins++; else if(bWin) matrix[key].aWins++; } }
+ }
+ for(const p of Object.values(players)){ p.wr = p.g? p.w/p.g : 0; const ci=wilson(p.wr,p.g,Z); p.ciLow=ci.low; p.ciHigh=ci.high; }
+ for(const t of Object.values(teams)) t.wr = t.g? t.w/t.g : 0; }
+function renderKPI(){ const G=filtered.length; const wins = filtered.filter(m=>m.scoreA!==m.scoreB).reduce((s,m)=> s + (m.scoreA>m.scoreB?1:0), 0); const pf = filtered.reduce((s,m)=>s+m.scoreA+m.scoreB,0)/(G||1); const eloVals=Object.values(players).map(p=>p.elo); $('#kpiMatches').textContent=G; $('#kpiWR').textContent=fmtPct((wins/(G||1))); $('#kpiPF').textContent=pf.toFixed(1); $('#kpiElo').textContent=eloVals.length? Math.max(...eloVals).toFixed(0)+" / "+Math.min(...eloVals).toFixed(0):'—'; }
+function renderPlayers(sortBy='wr'){ const arr=Object.values(players); arr.sort((a,b)=> sortBy==='elo'? (b.elo-a.elo):(b.wr-a.wr)||(b.g-a.g)); const thead='<tr><th>玩家</th><th>場次</th><th>勝</th><th>負</th><th>勝率</th><th>95%CI</th><th>得分</th><th>失分</th><th>Elo</th></tr>'; const rows=arr.map(p=>{ const ci=`${(p.ciLow*100).toFixed(1)}%–${(p.ciHigh*100).toFixed(1)}%`; const cls=p.wr>=0.5?'ok':'bad'; return `<tr><td>${p.name}</td><td>${p.g}</td><td>${p.w}</td><td>${p.l}</td><td class="${cls}">${fmtPct(p.wr)}</td><td class="muted">${ci}</td><td>${p.pf}</td><td>${p.pa}</td><td>${Math.round(p.elo)}</td></tr>`; }).join(''); $('#tblPlayers thead').innerHTML=thead; $('#tblPlayers tbody').innerHTML=rows||'<tr><td colspan=9 class="muted">尚無資料</td></tr>'; }
+function renderTeams(sortBy='wr'){ const arr=Object.values(teams); arr.sort((a,b)=> sortBy==='g'? (b.g-a.g):(b.wr-a.wr)||(b.g-a.g)); const thead='<tr><th>隊伍（雙打）</th><th>場次</th><th>勝</th><th>負</th><th>勝率</th><th>得分</th><th>失分</th></tr>'; const rows=arr.map(t=> `<tr><td>${t.team}</td><td>${t.g}</td><td>${t.w}</td><td>${t.l}</td><td>${fmtPct(t.wr)}</td><td>${t.pf}</td><td>${t.pa}</td></tr>`).join(''); $('#tblTeams thead').innerHTML=thead; $('#tblTeams tbody').innerHTML=rows||'<tr><td colspan=7 class="muted">（僅在雙打資料時顯示）</td></tr>'; }
+function renderMatrix(){ const names=new Set(); for(const k in matrix){ const {aName,bName}=matrix[k]; names.add(aName); names.add(bName);} const arr=Array.from(names).sort(); const head=`<tr><th>H2H</th>${arr.map(n=>`<th class=small>${n}</th>`).join('')}</tr>`; const body=arr.map(rn=>{ const cells=arr.map(cn=>{ if(rn===cn) return '<td class="muted">—</td>'; const key=[rn,cn].sort().join('|'); const rec=matrix[key]; if(!rec) return '<td class="muted">0–0</td>'; const aWins=rec.aName===rn?rec.aWins:rec.bWins; const bWins=rec.aName===rn?rec.bWins:rec.aWins; const cls=aWins>bWins?'ok':(aWins<bWins?'bad':''); return `<td class="${cls}">${aWins}–${bWins}</td>`; }).join(''); return `<tr><td class="small">${rn}</td>${cells}</tr>`; }).join(''); $('#tblMatrix thead').innerHTML=head; $('#tblMatrix tbody').innerHTML=body||'<tr><td class="muted">單打對戰資料不足</td></tr>'; }
+function refreshAll(){ renderKPI(); renderPlayers(); renderTeams(); renderMatrix(); }
+function download(filename,content){ const blob=new Blob([content],{type:'text/csv;charset=utf-8;'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=filename; a.click(); URL.revokeObjectURL(url); }
+
+// =========================
+// Bindings (Analyzer)
+// =========================
+$('#demo').onclick=()=>{ const demo=`2025-08-10,S,Rott,Alex,11,8,晚間訓練\n2025-08-10,S,Orange,Sara,9,11,晚間訓練\n2025-08-10,D,Rott&Orange,Ben&Colin,11,7,友誼賽\n2025-08-11,S,Rott,Sara,11,4,晨練\n2025-08-11,S,Alex,Rott,11,8,午休賽\n2025-08-11,D,Orange&Rott,Sara&Alex,6,11,晚間對打\n2025-08-12,S,Sara,Alex,11,6,夜訓\n2025-08-12,S,Rott,Orange,11,3,夜訓\n2025-08-12,D,Sara&Alex,Rott&Orange,10,12,夜訓`; $('#raw').value=demo; };
+$('#parse').onclick=()=>{ const sep=$('#sep').value; matches=parseRaw($('#raw').value,sep); applyFilters(); calc(); refreshAll(); };
+$('#clear').onclick=()=>{ $('#raw').value=''; matches=[]; filtered=[]; players={}; teams={}; ratings={}; matrix={}; refreshAll(); };
+$('#applyFilters').onclick=()=>{ applyFilters(); calc(); refreshAll(); };
+$('#recalc').onclick=()=>{ calc(); refreshAll(); };
+$('#sortWR').onclick=()=> renderPlayers('wr'); $('#sortElo').onclick=()=> renderPlayers('elo');
+$('#sortTeamWR').onclick=()=> renderTeams('wr'); $('#sortTeamGames').onclick=()=> renderTeams('g');
+$('#exportPlayers').onclick=()=>{ const rows=[["player","games","wins","losses","win_rate","ci_low","ci_high","points_for","points_against","elo"]]; for(const p of Object.values(players)) rows.push([p.name,p.g,p.w,p.l,p.wr.toFixed(4),p.ciLow.toFixed(4),p.ciHigh.toFixed(4),p.pf,p.pa,Math.round(p.elo)]); download('players_summary.csv',CSV(rows)); };
+$('#exportTeams').onclick=()=>{ const rows=[["team","games","wins","losses","win_rate","points_for","points_against"]]; for(const t of Object.values(teams)) rows.push([t.team,t.g,t.w,t.l,t.wr.toFixed(4),t.pf,t.pa]); download('teams_summary.csv',CSV(rows)); };
+$('#file').addEventListener('change',async (e)=>{ const f=e.target.files[0]; if(!f) return; const txt=await f.text(); $('#raw').value=txt; });
+
+// =========================
+// Bindings (Converter)
+// =========================
+$('#demoSrc').onclick=()=>{ $('#rawSrc').value = `"","","","D","New Taipei Pickleball Association NTCPA新北市匹克球協會積穗DUPR","2025-08-13 19:23","SHERRY","GW0Y7G","","Jeff麒","ZDQQDM","","Simon","P5ZWRG","","CL YUAN","NXR2VN","","","11","7"\n"","","","S","校內聯賽","2025/08/10","Orange","AB12CD","","Rott","EF34GH","","","11-4"`; };
+$('#fileSrc').addEventListener('change',async (e)=>{ const f=e.target.files[0]; if(!f) return; const txt=await f.text(); $('#rawSrc').value=txt; });
+$('#convertFromSrc').onclick=()=>{ const {results,errors}=convertTextV2($('#rawSrc').value); renderConv(results,errors); if(!results.length){ alert('沒有成功的轉換結果'); return; } const csv=toCSV(results); $('#sep').value=','; $('#raw').value = csv.replace(/^date,type,teamA,teamB,scoreA,scoreB,event\n?/, ''); matches=parseRaw($('#raw').value,$('#sep').value); applyFilters(); calc(); refreshAll(); window.scrollTo({top: document.querySelector('section.card:nth-of-type(2)').offsetTop - 12, behavior:'smooth'}); };
+$('#downloadConverted').onclick=()=>{ const {results}=convertTextV2($('#rawSrc').value); if(!results.length){ alert('沒有可下載的結果，請先轉換。'); return; } const csv=toCSV(results); const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='converted_matches.csv'; a.click(); URL.revokeObjectURL(url); };
+
+// First paint
+refreshAll();
+</script>
+</body>
+</html>
